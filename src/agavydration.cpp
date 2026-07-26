@@ -171,6 +171,24 @@ static void agavEnterSelect(float weightG) {
   Serial.printf("agav ready to record %.0fg\n", weightG);
 }
 
+static void agavRotateWeighedPlantToEnd(int plantIndex, int weightG) {
+  portENTER_CRITICAL(&agavFetchMux);
+  if (plantIndex < 0 || plantIndex >= agavPlantCountN) {
+    portEXIT_CRITICAL(&agavFetchMux);
+    return;
+  }
+  AgavPlantEntry *plants = agavPlantBanks[agavActivePlantBankN];
+  AgavPlantEntry weighed = plants[plantIndex];
+  weighed.latestWeight = weightG;
+  for (int i = plantIndex; i < agavPlantCountN - 1; i++) {
+    plants[i] = plants[i + 1];
+  }
+  plants[agavPlantCountN - 1] = weighed;
+  agavPlantIndexN = 0;
+  portEXIT_CRITICAL(&agavFetchMux);
+  agavThumbRequestCacheReset();
+}
+
 static bool agavBeginHttp(HTTPClient &http, const String &url, WiFiClient &plain,
                           WiFiClientSecure &secure) {
   if (url.startsWith("https://")) {
@@ -552,6 +570,10 @@ void agavTick(uint32_t nowMs, float displayG, bool loaded) {
 
   if (agavUiStateN == AGAV_UI_SENT) {
     if (!loaded) {
+      if (agavSentPlantIndex >= 0) {
+        agavRotateWeighedPlantToEnd(agavSentPlantIndex,
+                                    agavSentBannerWeightG);
+      }
       agavClearSent();
       agavEnterMeasuring();
       agavSetReadyStatus();
@@ -620,6 +642,12 @@ const char *agavSelectedStatus() {
   const AgavPlantSnapshot snapshot = agavPlantSnapshot();
   if (snapshot.count == 0) return "";
   return snapshot.plants[snapshot.index].status.c_str();
+}
+
+int agavSelectedLatestWeight() {
+  const AgavPlantSnapshot snapshot = agavPlantSnapshot();
+  if (snapshot.count == 0) return 0;
+  return snapshot.plants[snapshot.index].latestWeight;
 }
 
 const char *agavStatusLine() {

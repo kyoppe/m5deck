@@ -53,6 +53,7 @@ AgavApiState agavApiState();
 AgavSendState agavSendState();
 const char *agavSelectedLabel();
 const char *agavSelectedStatus();
+int agavSelectedLatestWeight();
 const char *agavStatusLine();
 bool agavSentBannerActive(uint32_t nowMs);
 int agavSentBannerWeight();

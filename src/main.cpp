@@ -10,6 +10,10 @@
 #include <time.h>
 
 #include "secrets.h"
+#ifndef WIFI_SETUP_AP_PASS
+#define WIFI_SETUP_AP_PASS "m5deck-setup"
+#endif
+#include "agav_wifi.h"
 #include "agav_network.h"
 #include "agav_power.h"
 #include "agav_metrics.h"
@@ -917,17 +921,7 @@ static void syncTime() {
   // まずは RTC から大まかな時刻を復元（WiFi が無くても動くように）
   systemTimeFromRtc();
 
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  Serial.printf("WiFi connecting to %s", WIFI_SSID);
-  uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 12000) {
-    delay(300);
-    Serial.print(".");
-  }
-  Serial.println();
-
-  wifiOk = (WiFi.status() == WL_CONNECTED);
+  wifiOk = agavWifiConnectBoot(WIFI_SSID, WIFI_PASS, 12000);
   if (!wifiOk) {
     Serial.println("WiFi failed, falling back to RTC time.");
     return;
@@ -1930,8 +1924,23 @@ void loop() {
     forceDraw = true;
   }
 
-  // 物理 B: 重量モードは短押し=タレ/送信、長押し(0.8s)=キャリブ。
-  if (weightMode && !calMode) {
+  // 物理 B: 時計画面は長押し=Wi-Fi 設定。重量モードは短押し=タレ/送信、長押し=キャリブ。
+  if (!weightMode && !calMode && M5.BtnB.wasHold()) {
+    displayPowerNoteActivity(ms);
+    M5.Display.setBrightness(BRIGHTNESS_AWAKE);
+    displayPowerState = DISP_AWAKE;
+    wifiOk = agavWifiRunConfigPortal(canvas, WIFI_SETUP_AP_PASS, 300);
+    if (wifiOk) {
+      configTime(NTP_TZ_OFFSET_SEC, NTP_DST_OFFSET_SEC, NTP_SERVER_1,
+                 NTP_SERVER_2, NTP_SERVER_3);
+      struct tm tm;
+      if (getLocalTime(&tm, 10000)) {
+        ntpOk = true;
+        rtcFromSystemTime();
+      }
+    }
+    forceDraw = true;
+  } else if (weightMode && !calMode) {
     if (agavIsSelectMode()) {
       if (M5.BtnB.wasClicked()) {
         agavConfirmSend();

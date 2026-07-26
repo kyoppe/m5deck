@@ -78,20 +78,18 @@ static void drawScaledCenterText(M5Canvas &c, const char *text, int cx, int cy,
 static void drawScaledCenterWeight(M5Canvas &c, const char *value, int cx, int cy,
                                    float targetH, uint16_t numFg, uint16_t unitFg,
                                    uint16_t bg) {
-  constexpr int kUnitGap = 4;
-  constexpr float kUnitScale = 0.38f;
+  constexpr int kUnitGap = 6;
+  constexpr float kUnitScale = 0.42f;
 
-  c.setFont(&fonts::Font4);
+  c.setFont(&fonts::FreeSansBold24pt7b);
   c.setTextSize(1.0f);
   const int baseH = c.fontHeight();
-  float numScale = 1.0f;
-  if (baseH > 0) numScale = targetH / (float)baseH;
+  float numScale = (baseH > 0) ? (targetH / (float)baseH) : 1.0f;
   c.setTextSize(numScale);
   int numW = c.textWidth(value);
 
-  c.setFont(&fonts::Font2);
-  float unitScale = numScale * kUnitScale;
-  c.setTextSize(unitScale);
+  c.setFont(&fonts::FreeSansBold12pt7b);
+  c.setTextSize(numScale * kUnitScale);
   const int unitW = c.textWidth("g");
   int totalW = numW + kUnitGap + unitW;
 
@@ -99,27 +97,26 @@ static void drawScaledCenterWeight(M5Canvas &c, const char *value, int cx, int c
   if (totalW > W - 12) {
     const float shrink = (float)(W - 12) / (float)totalW;
     numScale *= shrink;
-    unitScale = numScale * kUnitScale;
-    c.setFont(&fonts::Font4);
+    c.setFont(&fonts::FreeSansBold24pt7b);
     c.setTextSize(numScale);
     numW = c.textWidth(value);
-    c.setFont(&fonts::Font2);
-    c.setTextSize(unitScale);
+    c.setFont(&fonts::FreeSansBold12pt7b);
+    c.setTextSize(numScale * kUnitScale);
     totalW = numW + kUnitGap + c.textWidth("g");
   }
 
   const int left = cx - totalW / 2;
-  c.setFont(&fonts::Font4);
+  c.setFont(&fonts::FreeSansBold24pt7b);
   c.setTextSize(numScale);
   c.setTextDatum(middle_left);
   c.setTextColor(numFg, bg);
   c.drawString(value, left, cy);
 
-  c.setFont(&fonts::Font2);
-  c.setTextSize(unitScale);
+  c.setFont(&fonts::FreeSansBold12pt7b);
+  c.setTextSize(numScale * kUnitScale);
   c.setTextDatum(middle_left);
   c.setTextColor(unitFg, bg);
-  c.drawString("g", left + numW + kUnitGap, cy);
+  c.drawString("g", left + numW + kUnitGap, cy + (int)(6.0f * numScale));
 }
 
 static uint16_t blendLogoPixel(uint16_t src, uint16_t bg) {
@@ -202,7 +199,7 @@ static void drawNicknameBlock(M5Canvas &c, const char *name, int x, int y,
 
 static void drawPlantRow(M5Canvas &c, int cardX, int cardY, int cardW,
                          int cardH, const char *label, int plantIndex,
-                         int index, int total) {
+                         int index, int total, int latestWeightG = -1) {
   c.fillRoundRect(cardX, cardY, cardW, cardH, 10, AGAV_SURFACE);
   c.drawRoundRect(cardX, cardY, cardW, cardH, 10, AGAV_HAIRLINE);
 
@@ -223,6 +220,17 @@ static void drawPlantRow(M5Canvas &c, int cardX, int cardY, int cardW,
   c.setTextDatum(bottom_left);
   c.setTextColor(AGAV_INK_MUTED, AGAV_SURFACE);
   c.drawString(counter, textX, cardY + cardH - 8);
+
+  if (latestWeightG >= 0) {
+    char weightBuf[16];
+    if (latestWeightG > 0) {
+      snprintf(weightBuf, sizeof(weightBuf), "%dg", latestWeightG);
+    } else {
+      snprintf(weightBuf, sizeof(weightBuf), "—");
+    }
+    c.setTextDatum(bottom_right);
+    c.drawString(weightBuf, cardX + cardW - 8, cardY + cardH - 8);
+  }
 }
 
 static void renderSending(M5Canvas &c, uint32_t nowMs) {
@@ -285,7 +293,8 @@ static void renderSelect(M5Canvas &c, const AgavWeightView &view) {
   const int cardX = 4;
   const int cardY = 47;
   drawPlantRow(c, cardX, cardY, cardW, cardH, agavSelectedLabel(),
-               agavPlantIndex(), agavPlantIndex() + 1, agavPlantCount());
+               agavPlantIndex(), agavPlantIndex() + 1, agavPlantCount(),
+               agavSelectedLatestWeight());
 
   if (agavSendState() == AGAV_SEND_FAIL) {
     c.setFont(&fonts::FreeSansBold12pt7b);
